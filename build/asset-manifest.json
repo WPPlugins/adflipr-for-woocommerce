@@ -1,0 +1,16 @@
+{
+  "entry": "index",
+  "js": "index.bc2ffe0e.js",
+  "css": [
+    "style-index.e9e2fdee.css",
+    "index.f5e4068b.css"
+  ],
+  "dependencies": [
+    "react",
+    "react-dom",
+    "wp-dom-ready",
+    "wp-element"
+  ],
+  "version": "82b126c0b3763653d23e",
+  "builtAt": "2026-05-20T12:31:09.702Z"
+}
