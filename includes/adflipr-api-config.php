@@ -46,6 +46,10 @@ if (! defined('ADFLIPR_WOOCOMMERCE_WEBHOOK_URL')) {
   define('ADFLIPR_WOOCOMMERCE_WEBHOOK_URL', adflipr_api_url('api/v1/woocommerce/webhook'));
 }
 
+if (! defined('ADFLIPR_WOOCOMMERCE_TRACKING_EVENTS_URL')) {
+  define('ADFLIPR_WOOCOMMERCE_TRACKING_EVENTS_URL', adflipr_api_url('api/v1/woocommerce/tracking-events'));
+}
+
 if (! defined('ADFLIPR_API_DISCONNECT_URL')) {
   define('ADFLIPR_API_DISCONNECT_URL', adflipr_api_url('api/v1/integration/connection/disconnect'));
 }

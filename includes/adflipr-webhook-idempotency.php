@@ -90,7 +90,9 @@ if (! function_exists('adflipr_webhook_payload_with_idempotency')) {
       case 'cart_abandonment':
         $email = isset($data['email']) ? strtolower(trim((string) $data['email'])) : '';
         $ch    = isset($data['cart_hash']) ? (string) $data['cart_hash'] : '';
-        $data['webhookId'] = 'wcwp_' . hash('sha256', $host . '|cart_abandonment|' . $email . '|' . $ch);
+        // Stable journey key is cart_hash; wc_cart_hash captures content changes for dedupe.
+        $wc_ch = isset($data['wc_cart_hash']) ? (string) $data['wc_cart_hash'] : '';
+        $data['webhookId'] = 'wcwp_' . hash('sha256', $host . '|cart_abandonment|' . $email . '|' . $ch . '|' . $wc_ch);
         break;
 
       case 'checkout_purchased':
@@ -99,6 +101,28 @@ if (! function_exists('adflipr_webhook_payload_with_idempotency')) {
           $oid = (string) $data['order_data']['id'];
         }
         $data['webhookId'] = 'wcwp_' . hash('sha256', $host . '|checkout_purchased|' . $oid);
+        break;
+
+      case 'price_drop':
+      case 'price_increase':
+        $pid = isset($data['product_id']) ? (string) $data['product_id'] : '';
+        $old = isset($data['old_price']) ? (string) $data['old_price'] : '';
+        $new = isset($data['new_price']) ? (string) $data['new_price'] : '';
+        $data['webhookId'] = 'wcwp_' . hash(
+          'sha256',
+          $host . '|' . $action . '|' . $pid . '|' . $old . '|' . $new
+        );
+        break;
+
+      case 'sku_change':
+        $pid = isset($data['product_id']) ? (string) $data['product_id'] : '';
+        $old = isset($data['old_sku']) ? (string) $data['old_sku'] : '';
+        $new = isset($data['new_sku']) ? (string) $data['new_sku'] : '';
+        $stock = isset($data['stock_status']) ? (string) $data['stock_status'] : '';
+        $data['webhookId'] = 'wcwp_' . hash(
+          'sha256',
+          $host . '|sku_change|' . $pid . '|' . $old . '|' . $new . '|' . $stock
+        );
         break;
 
       default:

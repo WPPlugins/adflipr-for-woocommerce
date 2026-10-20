@@ -7,7 +7,7 @@ Requires PHP: 8.1
 Requires Plugins: woocommerce
 WC requires at least: 8.0
 WC tested up to: 10.3
-Stable tag: 1.0.23
+Stable tag: 1.0.76
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -59,6 +59,8 @@ The Adflipr admin screen provides a React store overview (connect, sync status, 
 * Active Adflipr account (for meaningful use after connection)
 
 **UTM parameter storage on the storefront is disabled by default.** A small script runs only when the `adflipr_utm_tracking_enabled` option is enabled.
+
+**Storefront popups** load only after you connect Adflipr (`adflipr_popup_embed_enabled` is turned on automatically on connect and off on disconnect). The popup script uses your site’s persistent store id, may write a first-party visitor id in the browser for frequency caps, and can show email capture forms you publish in Adflipr. You are responsible for cookie/consent banners and privacy disclosures where required (for example GDPR). To wait for a consent plugin before loading popups, use the `adflipr_popup_embed_wait_for_consent` filter or dispatch a browser event `adflipr:popup-embed:allow` after consent.
 
 == External services ==
 
@@ -156,6 +158,15 @@ Run `npm install` and `npm run build` in the plugin directory. See **Development
 
 == Changelog ==
 
+= 1.0.75 =
+* Send storefront visitor id (`adf_woo_vid`) on `checkout_purchased` and persist it on the order so Adflipr can attribute GA4 purchase to the same client as browse events.
+
+= 1.0.74 =
+* Server-side storefront events (page view, product view, add to cart) and purchase fan-out to Adflipr. No Meta/Google tags in the storefront; the integration token stays on the server.
+
+= 1.0.58 =
+* Upgrade migration: automatically enable storefront popup embed for stores that connected before popups shipped.
+
 = 1.0.20 =
 * Readme and packaging updates for WordPress.org submission.
 
@@ -173,6 +184,9 @@ Run `npm install` and `npm run build` in the plugin directory. See **Development
 * Initial public structure: WooCommerce sync and webhooks, retry queue, checkout/cart helpers.
 
 == Upgrade Notice ==
+
+= 1.0.58 =
+Connected stores now auto-enable the Adflipr popup embed script after update (Side Chat, popups, banners). No reconnect required.
 
 = 1.0.20 =
 Documentation and compliance updates. Requires WooCommerce 8.0+ and an Adflipr account for connected features.
@@ -216,6 +230,7 @@ Adflipr is licensed under the GPLv3 or later.
 == Privacy Policy ==
 
 * **Sync & webhooks:** Product, coupon, order, subscription (if applicable), and related payloads may be sent to Adflipr over HTTPS after you connect.
+* **Storefront analytics (after connect):** Page views, product views, add-to-cart, and purchases may be sent to Adflipr (then Meta/Google if you configured Analytics Tracking). A first-party visitor cookie (`adf_woo_vid`) may be set. Meta `_fbp`/`_fbc` cookies are forwarded when present. The Adflipr token is not placed in storefront JavaScript.
 * **Authentication:** Login tokens are stored in `wp_options` after admin sign-in.
 * **UTM cookies (optional):** When `adflipr_utm_tracking_enabled` is on, `utm_*` query keys may be stored in first-party session cookies for attribution.
 * **Disconnect & uninstall:** Disconnect clears local tokens; uninstall removes plugin options and attempts to notify Adflipr.

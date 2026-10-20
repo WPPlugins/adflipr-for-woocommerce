@@ -4,7 +4,7 @@
  * Plugin Name: Adflipr for WooCommerce
  * Plugin URI: https://github.com/devadflipr/adflipr
  * Description: Email marketing and automation for WooCommerce stores, powered by secure catalog, cart, checkout, and order sync with Adflipr.
- * Version: 1.0.23
+ * Version: 1.0.76
  * Requires at least: 6.4
  * Tested up to: 6.9
  * Requires PHP: 8.1
@@ -61,6 +61,7 @@ if (! defined('ADFLIPR_DEBUG')) {
   define('ADFLIPR_DEBUG', false);
 }
 require_once __DIR__ . '/includes/adflipr-debug.php';
+require_once __DIR__ . '/includes/adflipr-install-telemetry.php';
 require_once __DIR__ . '/includes/adflipr-disconnect.php';
 require_once __DIR__ . '/includes/adflipr-rest-permissions.php';
 require_once __DIR__ . '/includes/adflipr-webhook-idempotency.php';
@@ -86,6 +87,16 @@ if (! defined('ADFLIPR_WEBHOOK_RETRY_BATCH_PER_RUN')) {
 if (! defined('ADFLIPR_WEBHOOK_HTTP_TIMEOUT')) {
   define('ADFLIPR_WEBHOOK_HTTP_TIMEOUT', 15);
 }
+if (! defined('ADFLIPR_STOREFRONT_TRACKING_HTTP_TIMEOUT')) {
+  define('ADFLIPR_STOREFRONT_TRACKING_HTTP_TIMEOUT', 3);
+}
+if (! defined('ADFLIPR_WOO_VID_COOKIE')) {
+  define('ADFLIPR_WOO_VID_COOKIE', 'adf_woo_vid');
+}
+if (! defined('ADFLIPR_WOO_VID_ORDER_META')) {
+  /** HPOS-safe order meta: storefront visitor id for GA4 purchase client_id continuity. */
+  define('ADFLIPR_WOO_VID_ORDER_META', '_adf_woo_vid');
+}
 if (! defined('ADFLIPR_WEBHOOK_RETRY_MANUAL_MAX_LOOPS')) {
   /** Max cron-equivalent batches per manual / WP-CLI drain (each batch ≤ ADFLIPR_WEBHOOK_RETRY_BATCH_PER_RUN items). */
   define('ADFLIPR_WEBHOOK_RETRY_MANUAL_MAX_LOOPS', 10);
@@ -93,6 +104,10 @@ if (! defined('ADFLIPR_WEBHOOK_RETRY_MANUAL_MAX_LOOPS')) {
 if (! defined('ADFLIPR_UTM_TRACKING_OPTION')) {
   /** Option value 1/0 — public UTM cookie script loads only when enabled (opt-in). */
   define('ADFLIPR_UTM_TRACKING_OPTION', 'adflipr_utm_tracking_enabled');
+}
+if (! defined('ADFLIPR_UTM_SESSION_KEY')) {
+  /** WooCommerce session key for UTM attribution (survives checkout when cookies are not on the order request). */
+  define('ADFLIPR_UTM_SESSION_KEY', 'adflipr_utm_tracking');
 }
 if (! defined('ADFLIPR_SAVE_CART_NONCE_ACTION')) {
   define('ADFLIPR_SAVE_CART_NONCE_ACTION', 'adflipr_save_cart');
@@ -128,6 +143,18 @@ if (! defined('ADFLIPR_LAST_ORDER_EVENT_OPTION')) {
 if (! defined('ADFLIPR_LAST_RETRY_RUN_OPTION')) {
   /** Unix time the outbound retry drain last ran (cron/manual/CLI; autoload no). */
   define('ADFLIPR_LAST_RETRY_RUN_OPTION', 'adflipr_last_retry_run');
+}
+if (! defined('ADFLIPR_RECOVERY_CART_SESSION_KEY')) {
+  /** WC session key: stable cart_hash sent to Adflipr for the abandonment journey. */
+  define('ADFLIPR_RECOVERY_CART_SESSION_KEY', 'adflipr_recovery_cart_hash');
+}
+if (! defined('ADFLIPR_RECOVERY_CART_URL_PARAM')) {
+  /** Query arg on recovery URLs to restore the stable cart_hash into WC session. */
+  define('ADFLIPR_RECOVERY_CART_URL_PARAM', 'adflipr_recovery_cart');
+}
+if (! defined('ADFLIPR_RECOVERY_CART_ORDER_META')) {
+  /** Order meta: stable recovery cart_hash at purchase. */
+  define('ADFLIPR_RECOVERY_CART_ORDER_META', '_adflipr_cart_hash');
 }
 
 if (! class_exists('AdFlipr_Core')) {
@@ -167,8 +194,23 @@ if (! class_exists('AdFlipr_Core')) {
     /** @var Adflipr_Cart_Tracker|null */
     public $cart_tracker;
 
+    /** @var Adflipr_Product_Price_Tracker|null */
+    public $product_price_tracker;
+
+    /** @var Adflipr_Product_Sku_Tracker|null */
+    public $product_sku_tracker;
+
     /** @var AdFlipr_Health_Service|null */
     public $health;
+
+    /** @var Adflipr_Popup_Embed|null */
+    public $popup_embed;
+
+    /** @var Adflipr_Push_Sw|null */
+    public $push_sw;
+
+    /** @var Adflipr_Push_Embed|null */
+    public $push_embed;
 
     /**
      * AdFlipr_Core constructor.
@@ -198,7 +240,14 @@ if (! class_exists('AdFlipr_Core')) {
       require __DIR__ . '/includes/class-adflipr-auth.php';
       require __DIR__ . '/includes/class-adflipr-data.php';
       require __DIR__ . '/includes/class-adflipr-admin-page.php';
+      require __DIR__ . '/includes/class-adflipr-recovery-cart-hash.php';
       require __DIR__ . '/includes/class-adflipr-cart-tracker.php';
+      require __DIR__ . '/includes/class-adflipr-storefront-tracking.php';
+      require __DIR__ . '/includes/class-adflipr-product-price-tracker.php';
+      require __DIR__ . '/includes/class-adflipr-product-sku-tracker.php';
+      require __DIR__ . '/includes/class-adflipr-popup-embed.php';
+      require __DIR__ . '/includes/class-adflipr-push-sw.php';
+      require __DIR__ . '/includes/class-adflipr-push-embed.php';
     }
 
     /**
@@ -254,6 +303,8 @@ if (! function_exists('AdFlipr_Core')) {
 
 $GLOBALS['AdFlipr_Core'] = AdFlipr_Core();
 
+require_once __DIR__ . '/includes/adflipr-upgrade.php';
+
 /**
  * Schedule periodic drain of the outbound WooCommerce webhook retry queue.
  */
@@ -270,7 +321,7 @@ function adflipr_schedule_webhook_retry_cron()
 /**
  * Plugin activation: requirements check, then webhook retry cron.
  */
-function adflipr_on_activate()
+function adflipr_on_activate() 
 {
   if (! adflipr_meets_requirements()) {
     if (! function_exists('deactivate_plugins')) {
@@ -290,6 +341,10 @@ function adflipr_on_activate()
   adflipr_schedule_webhook_retry_cron();
   delete_option('adflipr_disabled_wc_emails');
   delete_option('adflipr_disabled_wc_emails_pending');
+
+  if (function_exists('adflipr_run_install_telemetry_on_activate')) {
+    adflipr_run_install_telemetry_on_activate();
+  }
 }
 
 /**
@@ -297,6 +352,9 @@ function adflipr_on_activate()
  */
 function adflipr_on_deactivate()
 {
+  wp_clear_scheduled_hook('adflipr_install_telemetry_debug_tick');
+  delete_option('adflipr_install_telemetry_debug_snapshot');
+
   if (defined('ADFLIPR_WEBHOOK_RETRY_CRON_HOOK')) {
     wp_clear_scheduled_hook(ADFLIPR_WEBHOOK_RETRY_CRON_HOOK);
   }
