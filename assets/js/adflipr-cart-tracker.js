@@ -75,6 +75,14 @@
     return cookies;
   }
 
+  function sanitizeClickId(raw) {
+    var value = raw == null ? "" : String(raw).trim();
+    if (!value || value.length > 256 || !/^[A-Za-z0-9._-]+$/.test(value)) {
+      return "";
+    }
+    return value;
+  }
+
   function captureUtmFromUrl() {
     var params = new URLSearchParams(window.location.search);
     var captured = {};
@@ -82,10 +90,18 @@
 
     ATTRIBUTION_KEYS.forEach(function (key) {
       var value = params.get(key);
-      if (value && String(value).trim() !== "") {
-        captured[key] = String(value).trim();
-        hasAny = true;
+      if (!value || String(value).trim() === "") {
+        return;
       }
+      value = String(value).trim();
+      if (CLICK_ID_KEYS.indexOf(key) !== -1) {
+        value = sanitizeClickId(value);
+        if (!value) {
+          return;
+        }
+      }
+      captured[key] = value;
+      hasAny = true;
     });
 
     if (!hasAny) {

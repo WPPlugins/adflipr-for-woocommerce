@@ -571,10 +571,12 @@ if (! class_exists('Adflipr_Cart_Tracker')) {
     public function fetch_utm_from_cookies()
     {
       $from_cookies = $this->read_utm_prefixed_cookies();
-      if (count($from_cookies) > 0) {
-        $this->persist_utm_to_wc_session($from_cookies);
+      $from_query   = $this->read_attribution_from_query();
+      $merged       = array_merge($from_cookies, $from_query);
+      if (count($merged) > 0) {
+        $this->persist_utm_to_wc_session($merged);
 
-        return $from_cookies;
+        return $merged;
       }
 
       return $this->read_utm_from_wc_session();
@@ -615,6 +617,9 @@ if (! class_exists('Adflipr_Cart_Tracker')) {
           continue;
         }
         $value = sanitize_text_field((string) $raw_value);
+        if ($this->is_click_id_cookie_key($key)) {
+          $value = (string) $this->sanitize_click_id($value);
+        }
         if ($value === '') {
           continue;
         }
@@ -630,7 +635,68 @@ if (! class_exists('Adflipr_Cart_Tracker')) {
      */
     private function is_attribution_cookie_key($key)
     {
-      return strpos($key, 'utm_') === 0 || in_array($key, array('gclid', 'gbraid', 'wbraid'), true);
+      return strpos($key, 'utm_') === 0 || $this->is_click_id_cookie_key($key);
+    }
+
+    /**
+     * @param string $key
+     * @return bool
+     */
+    private function is_click_id_cookie_key($key)
+    {
+      return in_array($key, array('gclid', 'gbraid', 'wbraid'), true);
+    }
+
+    /**
+     * First-hit Ads landings still have click ids on the checkout URL before JS cookies exist.
+     *
+     * @return array<string, string>
+     */
+    private function read_attribution_from_query()
+    {
+      if (empty($_GET) || ! is_array($_GET)) {
+        return array();
+      }
+
+      $filtered = array();
+      foreach ($_GET as $raw_key => $raw_value) {
+        $key = sanitize_key((string) $raw_key);
+        if (! $this->is_attribution_cookie_key($key) || ! is_scalar($raw_value)) {
+          continue;
+        }
+        $value = sanitize_text_field(wp_unslash((string) $raw_value));
+        if ($this->is_click_id_cookie_key($key)) {
+          $value = (string) $this->sanitize_click_id($value);
+        }
+        if ($value === '') {
+          continue;
+        }
+        $filtered[ $key ] = $value;
+      }
+
+      return $filtered;
+    }
+
+    /**
+     * Match Java AttributionSanitizer.sanitizeClickId: [A-Za-z0-9._-] max 256.
+     *
+     * @param string|null $raw
+     * @return string
+     */
+    private function sanitize_click_id($raw)
+    {
+      if ($raw === null) {
+        return '';
+      }
+      $value = trim((string) $raw);
+      if ($value === '' || strlen($value) > 256) {
+        return '';
+      }
+      if (! preg_match('/^[A-Za-z0-9._-]+$/', $value)) {
+        return '';
+      }
+
+      return $value;
     }
 
     /**
@@ -649,6 +715,9 @@ if (! class_exists('Adflipr_Cart_Tracker')) {
           continue;
         }
         $value = sanitize_text_field(wp_unslash((string) $raw_value));
+        if ($this->is_click_id_cookie_key($key)) {
+          $value = (string) $this->sanitize_click_id($value);
+        }
         if ($value === '') {
           continue;
         }

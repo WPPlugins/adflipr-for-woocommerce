@@ -44,6 +44,7 @@ if (! class_exists('Adflipr_Storefront_Tracking')) {
         return;
       }
       $this->ensure_visitor_id();
+      $this->persist_click_id_cookies();
       $this->queue_event('PAGE_VIEW', null);
       if (function_exists('is_product') && is_product()) {
         $this->queue_event('VIEW_CONTENT', $this->current_product_payload());
@@ -231,18 +232,83 @@ if (! class_exists('Adflipr_Storefront_Tracking')) {
     }
 
     /**
+     * Persist Google Ads click ids from this request onto first-party cookies
+     * so later browse/checkout events still have them after the query is dropped.
+     */
+    private function persist_click_id_cookies()
+    {
+      foreach (array('gclid', 'gbraid', 'wbraid') as $key) {
+        $value = $this->sanitize_click_id($this->request_query_value($key));
+        if ($value === null) {
+          continue;
+        }
+        $_COOKIE[ $key ] = $value;
+        if (headers_sent()) {
+          continue;
+        }
+        setcookie(
+          $key,
+          $value,
+          array(
+            'expires'  => time() + (30 * DAY_IN_SECONDS),
+            'path'     => '/',
+            'secure'   => is_ssl(),
+            'httponly' => false,
+            'samesite' => 'Lax',
+          )
+        );
+      }
+    }
+
+    /**
      * @return array<string, string>|null
      */
     private function click_ids()
     {
       $out = array();
       foreach (array('gclid', 'gbraid', 'wbraid') as $key) {
-        $value = $this->cookie_value($key, 256);
+        $value = $this->sanitize_click_id($this->request_query_value($key));
+        if ($value === null) {
+          $value = $this->sanitize_click_id($this->cookie_value($key, 256));
+        }
         if ($value !== null) {
           $out[ $key ] = $value;
         }
       }
       return $out === array() ? null : $out;
+    }
+
+    /**
+     * @param string $key
+     * @return string|null
+     */
+    private function request_query_value($key)
+    {
+      if (! isset($_GET[ $key ]) || ! is_scalar($_GET[ $key ])) {
+        return null;
+      }
+      return sanitize_text_field(wp_unslash((string) $_GET[ $key ]));
+    }
+
+    /**
+     * Match Java AttributionSanitizer.sanitizeClickId: [A-Za-z0-9._-] max 256.
+     *
+     * @param string|null $raw
+     * @return string|null
+     */
+    private function sanitize_click_id($raw)
+    {
+      if ($raw === null) {
+        return null;
+      }
+      $value = trim((string) $raw);
+      if ($value === '' || strlen($value) > 256) {
+        return null;
+      }
+      if (! preg_match('/^[A-Za-z0-9._-]+$/', $value)) {
+        return null;
+      }
+      return $value;
     }
 
     /**
