@@ -162,8 +162,8 @@
   }
 
   jQuery(document).ready(function ($) {
-    function adflipr_sendEmail(adflipr_email) {
-      if (!adflipr_email || typeof adflipr_vars === "undefined") {
+    function adflipr_sendCartIdentity(adflipr_email, adflipr_phone) {
+      if ((!adflipr_email && !adflipr_phone) || typeof adflipr_vars === "undefined") {
         return;
       }
       setTimeout(function () {
@@ -171,8 +171,13 @@
           action: "adflipr_save_cart",
           nonce: adflipr_vars.nonce,
           security: adflipr_vars.security,
-          email: adflipr_email,
         };
+        if (adflipr_email) {
+          payload.email = adflipr_email;
+        }
+        if (adflipr_phone) {
+          payload.phone = adflipr_phone;
+        }
         var pushIdentity = readWebPushIdentity();
         if (pushIdentity.web_push_endpoint) {
           payload.web_push_endpoint = pushIdentity.web_push_endpoint;
@@ -192,33 +197,66 @@
       );
     }
 
+    function adflipr_currentEmail() {
+      return ($("#billing_email").val() || $("input#email").val() || "").trim();
+    }
+
+    function adflipr_currentPhone() {
+      return (
+        $("#billing_phone").val() ||
+        $('input[name="billing_phone"]').val() ||
+        $('input[autocomplete="tel"]').val() ||
+        ""
+      ).trim();
+    }
+
     function adflipr_checkEmailOnBlur() {
       $(document).on("blur", "#billing_email, input#email", function () {
         var adflipr_emailValue = $(this).val();
         setTimeout(function () {
           if (adflipr_emailValue && adflipr_isValidEmail()) {
-            adflipr_sendEmail(adflipr_emailValue);
+            adflipr_sendCartIdentity(adflipr_emailValue, adflipr_currentPhone());
           }
         }, 100);
       });
     }
 
-    function adflipr_checkAutofilledEmail() {
+    function adflipr_checkPhoneOnBlur() {
+      $(document).on(
+        "blur",
+        '#billing_phone, input[name="billing_phone"], input[autocomplete="tel"]',
+        function () {
+          var adflipr_phoneValue = ($(this).val() || "").trim();
+          setTimeout(function () {
+            if (!adflipr_phoneValue) {
+              return;
+            }
+            var emailValue = adflipr_currentEmail();
+            if (emailValue && !adflipr_isValidEmail()) {
+              return;
+            }
+            adflipr_sendCartIdentity(emailValue || null, adflipr_phoneValue);
+          }, 100);
+        },
+      );
+    }
+
+    function adflipr_checkAutofilledIdentity() {
       setTimeout(function () {
-        var adflipr_emailClassic = $("#billing_email").val();
-        var adflipr_emailBlock = $("input#email").val();
-
-        if (adflipr_emailClassic && adflipr_isValidEmail()) {
-          adflipr_sendEmail(adflipr_emailClassic);
+        var emailValue = adflipr_currentEmail();
+        var phoneValue = adflipr_currentPhone();
+        if (emailValue && adflipr_isValidEmail()) {
+          adflipr_sendCartIdentity(emailValue, phoneValue || null);
+          return;
         }
-
-        if (adflipr_emailBlock && adflipr_isValidEmail()) {
-          adflipr_sendEmail(adflipr_emailBlock);
+        if (phoneValue) {
+          adflipr_sendCartIdentity(null, phoneValue);
         }
       }, 3000);
     }
 
     adflipr_checkEmailOnBlur();
-    adflipr_checkAutofilledEmail();
+    adflipr_checkPhoneOnBlur();
+    adflipr_checkAutofilledIdentity();
   });
 })();

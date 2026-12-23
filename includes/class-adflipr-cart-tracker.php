@@ -225,6 +225,10 @@ if (! class_exists('Adflipr_Cart_Tracker')) {
       }
 
       $email = isset($_POST['email']) ? sanitize_email(wp_unslash($_POST['email'])) : '';
+      $phone = '';
+      if (isset($_POST['phone'])) {
+        $phone = sanitize_text_field(wp_unslash((string) $_POST['phone']));
+      }
       $url   = '';
       if (isset($_POST['url'])) {
         $url = esc_url_raw(wp_unslash($_POST['url']));
@@ -233,8 +237,8 @@ if (! class_exists('Adflipr_Cart_Tracker')) {
         $url = esc_url_raw(wp_unslash($_SERVER['HTTP_REFERER']));
       }
 
-      if ($email === '') {
-        wp_send_json_error(array('message' => __('Email is missing.', 'adflipr-for-woocommerce')));
+      if ($email === '' && $phone === '') {
+        wp_send_json_error(array('message' => __('Email or phone is missing.', 'adflipr-for-woocommerce')));
 
         return;
       }
@@ -296,6 +300,14 @@ if (! class_exists('Adflipr_Cart_Tracker')) {
 
       $customer_data = array();
       if (WC()->customer) {
+        $billing_phone = WC()->customer->get_billing_phone();
+        if ($billing_phone === '' && $phone !== '') {
+          $billing_phone = $phone;
+        }
+        $billing_email = WC()->customer->get_billing_email();
+        if ($billing_email === '' && $email !== '') {
+          $billing_email = $email;
+        }
         $customer_data['billing'] = array(
           'first_name' => WC()->customer->get_billing_first_name(),
           'last_name'  => WC()->customer->get_billing_last_name(),
@@ -306,8 +318,8 @@ if (! class_exists('Adflipr_Cart_Tracker')) {
           'state'      => WC()->customer->get_billing_state(),
           'postcode'   => WC()->customer->get_billing_postcode(),
           'country'    => WC()->customer->get_billing_country(),
-          'email'      => WC()->customer->get_billing_email(),
-          'phone'      => WC()->customer->get_billing_phone(),
+          'email'      => $billing_email,
+          'phone'      => $billing_phone,
         );
 
         $customer_data['shipping'] = array(
@@ -349,7 +361,8 @@ if (! class_exists('Adflipr_Cart_Tracker')) {
 
       $cart_abandonment = array(
         'action'          => 'cart_abandonment',
-        'email'           => $email,
+        'email'           => $email !== '' ? $email : null,
+        'phone'           => $phone !== '' ? $phone : null,
         'cart_data'       => $cart,
         'cart_items'      => $cart_items,
         'cart_totals'     => $cart_totals,

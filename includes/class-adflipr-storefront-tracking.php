@@ -20,10 +20,17 @@ if (! class_exists('Adflipr_Storefront_Tracking')) {
      */
     private $pending = array();
 
+    /**
+     * @var array<int|string, bool>
+     */
+    private $in_flight_orders = array();
+
     public function __construct()
     {
       add_action('template_redirect', array($this, 'queue_page_events'), 20);
       add_action('woocommerce_add_to_cart', array($this, 'queue_add_to_cart'), 20, 6);
+      add_action('woocommerce_checkout_order_processed', array($this, 'on_checkout_order_processed_classic'), 20, 3);
+      add_action('woocommerce_store_api_checkout_order_processed', array($this, 'on_checkout_order_processed_blocks'), 20, 1);
       add_action('shutdown', array($this, 'flush_pending'), 20);
     }
 
@@ -49,6 +56,12 @@ if (! class_exists('Adflipr_Storefront_Tracking')) {
       if (function_exists('is_product') && is_product()) {
         $this->queue_event('VIEW_CONTENT', $this->current_product_payload());
       }
+      if (function_exists('is_checkout') && is_checkout() && (! function_exists('is_order_received_page') || ! is_order_received_page())) {
+        $checkout_product = $this->checkout_product_payload();
+        if ($checkout_product !== null) {
+          $this->queue_event('INITIATE_CHECKOUT', $checkout_product, $this->initiate_checkout_event_id());
+        }
+      }
     }
 
     /**
@@ -69,6 +82,72 @@ if (! class_exists('Adflipr_Storefront_Tracking')) {
       $this->queue_event('ADD_TO_CART', $this->product_payload_from_id($id, (int) $quantity));
     }
 
+    /**
+     * @param int|string $order_id
+     * @param array $posted_data
+     * @param \WC_Order|null $order
+     */
+    public function on_checkout_order_processed_classic($order_id, $posted_data = array(), $order = null)
+    {
+      if (! $this->connected()) {
+        return;
+      }
+      if (! $order && function_exists('wc_get_order')) {
+        $order = wc_get_order($order_id);
+      }
+      if ($order instanceof \WC_Order) {
+        $this->track_add_payment_info($order);
+      }
+    }
+
+    /**
+     * @param \WC_Order $order
+     */
+    public function on_checkout_order_processed_blocks($order)
+    {
+      if (! $this->connected()) {
+        return;
+      }
+      if ($order instanceof \WC_Order) {
+        $this->track_add_payment_info($order);
+      }
+    }
+
+    /**
+     * @param \WC_Order $order
+     */
+    private function track_add_payment_info($order)
+    {
+      $sent = $order->get_meta('_adf_payment_info_sent', true);
+      if ('yes' === $sent) {
+        return;
+      }
+      $order_id = $order->get_id();
+      if (isset($this->in_flight_orders[$order_id])) {
+        return;
+      }
+      $this->in_flight_orders[$order_id] = true;
+
+      $this->ensure_visitor_id();
+      $product = $this->order_product_payload($order);
+      $event_id = 'woo-payinfo-' . $order_id;
+
+      $email = $this->logged_in_email();
+      if ($email === '' && method_exists($order, 'get_billing_email')) {
+        $billing_email = sanitize_email((string) $order->get_billing_email());
+        if (is_email($billing_email)) {
+          $email = $billing_email;
+        }
+      }
+
+      $checkout_url = function_exists('wc_get_checkout_url') ? wc_get_checkout_url() : null;
+      if (empty($checkout_url)) {
+        $checkout_url = $this->current_page_url();
+      }
+
+      $this->queue_event('ADD_PAYMENT_INFO', $product, $event_id, $order_id, $email, $checkout_url);
+    }
+
     public function flush_pending()
     {
       if ($this->pending === array() || ! $this->connected()) {
@@ -77,34 +156,51 @@ if (! class_exists('Adflipr_Storefront_Tracking')) {
       if (! is_object(AdFlipr_Core()->data) || ! method_exists(AdFlipr_Core()->data, 'send_storefront_tracking_event')) {
         return;
       }
-      foreach ($this->pending as $payload) {
-        AdFlipr_Core()->data->send_storefront_tracking_event($payload);
+      foreach ($this->pending as $item) {
+        $payload = isset($item['payload']) ? $item['payload'] : $item;
+        $order_id = isset($item['order_id']) ? $item['order_id'] : null;
+        $mark_payment_info = ! empty($item['mark_payment_info']);
+
+        $success = AdFlipr_Core()->data->send_storefront_tracking_event($payload);
+        if ($success && $mark_payment_info && ! empty($order_id) && function_exists('wc_get_order')) {
+          $order = wc_get_order($order_id);
+          if ($order instanceof \WC_Order) {
+            $order->update_meta_data('_adf_payment_info_sent', 'yes');
+            $order->save_meta_data();
+          }
+        }
       }
       $this->pending = array();
+      $this->in_flight_orders = array();
     }
 
     /**
      * @param string                    $event_name
      * @param array<string, mixed>|null $product
+     * @param string|null               $custom_event_id
+     * @param int|string|null           $order_id
+     * @param string|null               $custom_email
+     * @param string|null               $custom_page_url
      */
-    private function queue_event($event_name, $product)
+    private function queue_event($event_name, $product, $custom_event_id = null, $order_id = null, $custom_email = null, $custom_page_url = null)
     {
       $domain = $this->shop_domain();
       if ($domain === null) {
         return;
       }
+      $page_url = ! empty($custom_page_url) ? $this->clip($custom_page_url, 2048) : $this->current_page_url();
       $payload = array(
-        'eventId'    => wp_generate_uuid4(),
+        'eventId'    => $custom_event_id ? $custom_event_id : wp_generate_uuid4(),
         'eventName'  => $event_name,
         'occurredAt' => time(),
-        'pageUrl'    => $this->current_page_url(),
+        'pageUrl'    => $page_url,
         'shopDomain' => $domain,
         'clientId'   => $this->visitor_id(),
         'userAgent'  => $this->request_user_agent(),
         'source'     => 'WOOCOMMERCE_STOREFRONT',
       );
-      $email = $this->logged_in_email();
-      if ($email !== '') {
+      $email = ! empty($custom_email) ? $this->clip($custom_email, 320) : $this->logged_in_email();
+      if ($email !== '' && $email !== null) {
         $payload['email'] = $email;
       }
       if ($product !== null) {
@@ -118,7 +214,11 @@ if (! class_exists('Adflipr_Storefront_Tracking')) {
       if ($click_ids !== null) {
         $payload['clickIds'] = $click_ids;
       }
-      $this->pending[] = $payload;
+      $this->pending[] = array(
+        'payload'           => $payload,
+        'order_id'          => $order_id,
+        'mark_payment_info' => ('ADD_PAYMENT_INFO' === $event_name && ! empty($order_id)),
+      );
     }
 
     private function should_track_request()
@@ -309,6 +409,104 @@ if (! class_exists('Adflipr_Storefront_Tracking')) {
         return null;
       }
       return $value;
+    }
+
+    /**
+     * Stable for one visitor and cart contents, so a checkout refresh is one conversion.
+     *
+     * @return string|null
+     */
+    private function initiate_checkout_event_id()
+    {
+      $visitor = (string) $this->visitor_id();
+      $cart_hash = $this->cart_fingerprint();
+      if ($visitor === '' || $cart_hash === '') {
+        return null;
+      }
+      return 'woo-ic-' . md5($visitor . '|' . $cart_hash);
+    }
+
+    /**
+     * @return string
+     */
+    private function cart_fingerprint()
+    {
+      if (! function_exists('WC') || ! WC()->cart || WC()->cart->is_empty()) {
+        return '';
+      }
+      $cart = WC()->cart;
+      if (method_exists($cart, 'get_cart_hash')) {
+        $hash = (string) $cart->get_cart_hash();
+        if ($hash !== '') {
+          return $hash;
+        }
+      }
+      $parts = array();
+      foreach ($cart->get_cart() as $item) {
+        $product_id = ! empty($item['variation_id']) ? (int) $item['variation_id'] : (int) (isset($item['product_id']) ? $item['product_id'] : 0);
+        $qty = isset($item['quantity']) ? (int) $item['quantity'] : 0;
+        $parts[] = $product_id . ':' . $qty;
+      }
+      sort($parts, SORT_STRING);
+      return md5(implode('|', $parts));
+    }
+
+    /**
+     * Cart total as one value. Quantity is 1 so item revenue is not total × item count.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function checkout_product_payload()
+    {
+      if (! function_exists('WC') || ! WC()->cart || WC()->cart->is_empty()) {
+        return null;
+      }
+      $cart = WC()->cart;
+      $items = $cart->get_cart();
+      $first = reset($items);
+      $product_id = '';
+      $product_name = 'Checkout';
+      if ($first && isset($first['data']) && is_object($first['data'])) {
+        $product_id = (string) $first['data']->get_id();
+        $product_name = (string) $first['data']->get_name();
+      }
+      $total = (float) $cart->get_total('edit');
+      $currency = function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'USD';
+      return array(
+        'id'       => $this->clip($product_id, 128),
+        'name'     => $this->clip($product_name, 256),
+        'price'    => $total,
+        'currency' => $this->clip($currency, 8),
+        'quantity' => 1,
+      );
+    }
+
+    /**
+     * Order total as one value. Quantity is 1 so item revenue is not total × item count.
+     * This is checkout submission, not captured purchase revenue.
+     *
+     * @param \WC_Order $order
+     * @return array<string, mixed>|null
+     */
+    private function order_product_payload($order)
+    {
+      $items = $order->get_items();
+      $first = reset($items);
+      $product_id = '';
+      $product_name = 'Order';
+      if ($first instanceof \WC_Order_Item_Product) {
+        $product_id = (string) ($first->get_variation_id() ? $first->get_variation_id() : $first->get_product_id());
+        $product_name = (string) $first->get_name();
+      }
+      $total = (float) $order->get_total();
+      $currency = $order->get_currency();
+      return array(
+        'id'       => $this->clip($product_id, 128),
+        'name'     => $this->clip($product_name, 256),
+        'price'    => $total,
+        'currency' => $this->clip($currency, 8),
+        'quantity' => 1,
+      );
     }
 
     /**

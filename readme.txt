@@ -7,7 +7,7 @@ Requires PHP: 8.1
 Requires Plugins: woocommerce
 WC requires at least: 8.0
 WC tested up to: 10.3
-Stable tag: 1.0.77
+Stable tag: 1.0.78
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -157,6 +157,11 @@ Run `npm install` and `npm run build` in the plugin directory. See **Development
 1. Adflipr WordPress admin — store overview and View App
 
 == Changelog ==
+
+= 1.0.77 =
+* Fix PHP 8.2 dynamic property deprecation on storefront tracking.
+* Deduplicate checkout tracking events and send cart total as a single item.
+* Add WooCommerce checkout tracking events for Adflipr attribution.
 
 = 1.0.75 =
 * Send storefront visitor id (`adf_woo_vid`) on `checkout_purchased` and persist it on the order so Adflipr can attribute GA4 purchase to the same client as browse events.

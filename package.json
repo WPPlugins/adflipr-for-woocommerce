@@ -1,6 +1,6 @@
 {
   "name": "adflipr",
-  "version": "1.0.77",
+  "version": "1.0.78",
   "description": "Email marketing and automation for WooCommerce stores, powered by secure sync with AdFlipr.",
   "main": "index.js",
   "scripts": {
@@ -16,13 +16,13 @@
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
-    "@emotion/styled": "^11.14.0",
-    "@mui/material": "^7.0.2",
+    "@emotion/styled": "^11.14.1",
+    "@mui/material": "^7.3.11",
     "@wordpress/element": "^5.0.0",
     "classnames": "^2.5.1",
     "currency-symbol-map": "^5.1.0",
-    "sass": "^1.87.0",
-    "sass-loader": "^16.0.5",
-    "zod": "^3.24.3"
+    "sass": "^1.108.2",
+    "sass-loader": "^16.0.8",
+    "zod": "^3.25.76"
   }
 }
