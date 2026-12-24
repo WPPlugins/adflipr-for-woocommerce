@@ -4,7 +4,7 @@
  * Plugin Name: Adflipr for WooCommerce
  * Plugin URI: https://github.com/devadflipr/adflipr
  * Description: Email marketing and automation for WooCommerce stores, powered by secure catalog, cart, checkout, and order sync with Adflipr.
- * Version: 1.0.78
+ * Version: 1.0.79
  * Requires at least: 6.4
  * Tested up to: 6.9
  * Requires PHP: 8.1
@@ -251,6 +251,7 @@ if (! class_exists('AdFlipr_Core')) {
       require __DIR__ . '/includes/class-adflipr-popup-embed.php';
       require __DIR__ . '/includes/class-adflipr-push-sw.php';
       require __DIR__ . '/includes/class-adflipr-push-embed.php';
+      require __DIR__ . '/includes/class-adflipr-chat-widget-embed.php';
     }
 
     /**

@@ -1,6 +1,6 @@
 {
   "entry": "index",
-  "js": "index.2eeee610.js",
+  "js": "index.44e997a4.js",
   "css": [
     "style-index.4f08259a.css",
     "index.f5e4068b.css"
@@ -11,6 +11,6 @@
     "wp-dom-ready",
     "wp-element"
   ],
-  "version": "7de906f00c38681b745f",
-  "builtAt": "2026-12-23T03:04:44.919Z"
+  "version": "875774525793101e7221",
+  "builtAt": "2026-12-24T16:25:32.858Z"
 }

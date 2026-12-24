@@ -7,7 +7,7 @@ Requires PHP: 8.1
 Requires Plugins: woocommerce
 WC requires at least: 8.0
 WC tested up to: 10.3
-Stable tag: 1.0.78
+Stable tag: 1.0.79
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -61,6 +61,8 @@ The Adflipr admin screen provides a React store overview (connect, sync status, 
 **UTM parameter storage on the storefront is disabled by default.** A small script runs only when the `adflipr_utm_tracking_enabled` option is enabled.
 
 **Storefront popups** load only after you connect Adflipr (`adflipr_popup_embed_enabled` is turned on automatically on connect and off on disconnect). The popup script uses your site’s persistent store id, may write a first-party visitor id in the browser for frequency caps, and can show email capture forms you publish in Adflipr. You are responsible for cookie/consent banners and privacy disclosures where required (for example GDPR). To wait for a consent plugin before loading popups, use the `adflipr_popup_embed_wait_for_consent` filter or dispatch a browser event `adflipr:popup-embed:allow` after consent.
+
+**WhatsApp chat button** loads a small script from Adflipr after you connect, and shows nothing until you publish the chat widget in Adflipr. It uses your site’s persistent store id and remembers in the browser session if a visitor closes the chat card. Clicking the button opens WhatsApp (wa.me), a Meta service with its own terms and privacy policy. It follows the same consent filter and browser event as popups. To turn it off, return false from the `adflipr_chat_widget_enabled` filter.
 
 == External services ==
 
@@ -158,6 +160,12 @@ Run `npm install` and `npm run build` in the plugin directory. See **Development
 
 == Changelog ==
 
+= 1.0.79 =
+* Load the WhatsApp chat button on connected stores. The button appears after you publish the widget in Adflipr, and stays independent of the popup embed.
+
+= 1.0.78 =
+* Version bump.
+
 = 1.0.77 =
 * Fix PHP 8.2 dynamic property deprecation on storefront tracking.
 * Deduplicate checkout tracking events and send cart total as a single item.
@@ -190,6 +198,9 @@ Run `npm install` and `npm run build` in the plugin directory. See **Development
 
 == Upgrade Notice ==
 
+= 1.0.79 =
+Connected stores can show the WhatsApp chat button after you publish it in Adflipr. No reconnect required.
+
 = 1.0.58 =
 Connected stores now auto-enable the Adflipr popup embed script after update (Side Chat, popups, banners). No reconnect required.
 
@@ -213,7 +224,7 @@ The development source code for this plugin is available for review and rebuild.
 
 Human-readable source ships with the plugin (`src/`, `package.json`, `webpack.config.js`). The admin UI is built with `@wordpress/scripts`; runtime loads hashed files from `build/`.
 
-GitHub:
+GitHub Repository:
 https://github.com/devadflipr/adflipr
 
 **Build from source** (from the plugin directory):
@@ -225,7 +236,7 @@ Compiled assets are written to `build/` (`asset-manifest.json` lists entry files
 
 == Credits ==
 
-Developed by Adflipr
+Developed by Adflipr.
 Website: https://adflipr.com
 
 == License ==

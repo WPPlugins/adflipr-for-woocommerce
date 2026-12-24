@@ -191,7 +191,7 @@ if (! class_exists('AdFlipr_Admin')) {
       self::$privacy_policy_content_registered = true;
 
       $body = sprintf(
-        '<p>%s</p><ul><li>%s</li><li>%s</li><li>%s</li><li>%s</li></ul><p>%s</p>',
+        '<p>%s</p><ul><li>%s</li><li>%s</li><li>%s</li><li>%s</li><li>%s</li><li>%s</li></ul><p>%s</p>',
         esc_html__(
           'This site uses the Adflipr plugin to connect WooCommerce with Adflipr (hosted service). Depending on your settings and store activity, data may be transmitted to Adflipr servers over HTTPS.',
           'adflipr-for-woocommerce'
@@ -214,6 +214,10 @@ if (! class_exists('AdFlipr_Admin')) {
         ),
         esc_html__(
           'Optional storefront popups from your Adflipr account when connected and popup embed is enabled. The script may store a first-party visitor identifier in the browser (localStorage) for frequency rules and analytics. Email fields in popups collect personal data under your privacy policy.',
+          'adflipr-for-woocommerce'
+        ),
+        esc_html__(
+          'Optional WhatsApp chat button when connected and published in your Adflipr account. The script remembers in the browser session if a visitor closes the chat card. Clicking the button opens WhatsApp, which has its own privacy policy.',
           'adflipr-for-woocommerce'
         ),
         esc_html__(
